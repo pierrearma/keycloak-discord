@@ -2,6 +2,7 @@
 
 Keycloak Social Login extension for Discord.
 
+This branch targets Keycloak 26.x and is built against Keycloak 26.8.2.
 
 ## Install
 
