@@ -1,2 +1,3 @@
 org.keycloak.social.discord.DiscordUserAttributeMapper
+org.keycloak.social.discord.DiscordAttributeTemplateMapper
 br.com.luizcarlosvianamelo.keycloak.broker.oidc.mappers.ClaimToGroupMapper
