@@ -330,7 +330,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
                 .anyMatch(allowedGuilds::contains);
     }
 
-    protected static List<JsonNode> fetchGuilds(KeycloakSession session, String authorization) {
+    public static List<JsonNode> fetchGuilds(KeycloakSession session, String authorization) {
         return fetchGuilds(SimpleHttp.create(session), authorization);
     }
 
