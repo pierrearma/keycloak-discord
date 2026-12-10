@@ -27,6 +27,7 @@ import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.http.simple.SimpleHttp;
+import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
@@ -40,7 +41,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * @author <a href="mailto:wadahiro@gmail.com">Hiroyuki Wada</a>
@@ -56,6 +63,8 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     public static final String GROUP_URL = "https://discord.com/api/users/@me/guilds";
     public static final String GUILD_MEMBER_URL = "https://discord.com/api/v10/guilds/%s/members/%s";
     private static final int GUILDS_PAGE_SIZE = 200;
+    private static final int MAX_CONCURRENT_BOT_REQUESTS = 4;
+    private static final long MAX_RATE_LIMIT_RETRY_MS = 2000L;
     public static final String DEFAULT_SCOPE = "identify email";
     public static final String GUILDS_SCOPE = "guilds";
     public static final String USER_PICTURE_URL = "https://cdn.discordapp.com/avatars/%s/%s.%s?size=256";
@@ -139,17 +148,29 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     @Override
     protected BrokeredIdentityContext doGetFederatedIdentity(String accessToken) {
         log.debug("doGetFederatedIdentity()");
-        JsonNode profile = null;
-        try {
-            profile = SimpleHttp.create(session).doGet(PROFILE_URL).header("Authorization", "Bearer " + accessToken).asJson();
-        } catch (Exception e) {
-            throw new IdentityBrokerException("Could not obtain user profile from discord.", e);
-        }
+        SimpleHttp http = SimpleHttp.create(session);
+        JsonNode profile;
+        Set<String> userGuildIds = null;
 
         if (getConfig().hasAllowedGuilds()) {
-            if (!isAllowedGuild(accessToken)) {
+            try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                Future<JsonNode> profileFuture = executor.submit(() -> fetchProfile(http, accessToken));
+                Future<List<JsonNode>> guildsFuture = executor.submit(() -> fetchGuilds(http, "Bearer " + accessToken));
+
+                profile = getUnwrapped(profileFuture);
+                List<JsonNode> userGuilds = getUnwrapped(guildsFuture);
+                userGuildIds = userGuilds.stream()
+                        .map(guild -> getJsonProperty(guild, "id"))
+                        .filter(id -> id != null && !id.isEmpty())
+                        .collect(Collectors.toSet());
+            }
+
+            Set<String> allowedGuilds = getConfig().getAllowedGuildsAsSet();
+            if (userGuildIds.stream().noneMatch(allowedGuilds::contains)) {
                 throw new ErrorPageException(session, Response.Status.FORBIDDEN, Messages.INVALID_REQUESTER);
             }
+        } else {
+            profile = fetchProfile(http, accessToken);
         }
 
         ArrayNode groups = JsonNodeFactory.instance.arrayNode();
@@ -159,26 +180,40 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
             } else {
                 Map<String, HashMap<String, String>> mappedRoles = getConfig().getMappedRolesAsMap();
                 String botToken = getConfig().getBotToken();
-                for (String guild : mappedRoles.keySet()) {
-                    try {
-                        JsonNode guildMember = SimpleHttp.create(session)
-                                .doGet(String.format(GUILD_MEMBER_URL, guild, profile.get("id").asText()))
-                                .header("Authorization", "Bot " + botToken)
-                                .asJson();
-                        if (guildMember == null || !guildMember.has("joined_at")) {
-                            continue;
-                        }
-                        JsonNode rolesNode = guildMember.get("roles");
-                        if (rolesNode != null && rolesNode.isArray()) {
-                            for (JsonNode role : rolesNode) {
-                                String roleString = role.asText();
-                                if (mappedRoles.get(guild).containsKey(roleString)) {
-                                    groups.add(mappedRoles.get(guild).get(roleString));
+                String userId = profile.get("id").asText();
+
+                Set<String> effectiveUserGuildIds = userGuildIds;
+                List<String> guildsToQuery = mappedRoles.keySet().stream()
+                        .filter(guild -> effectiveUserGuildIds == null || effectiveUserGuildIds.contains(guild))
+                        .toList();
+
+                if (guildsToQuery.size() == 1) {
+                    String guild = guildsToQuery.get(0);
+                    collectMappedRoles(fetchGuildMember(http, guild, userId, botToken), mappedRoles.get(guild), groups);
+                } else if (guildsToQuery.size() > 1) {
+                    Semaphore concurrencyLimit = new Semaphore(MAX_CONCURRENT_BOT_REQUESTS);
+                    Map<String, Future<JsonNode>> memberFutures = new HashMap<>();
+                    try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+                        for (String guild : guildsToQuery) {
+                            memberFutures.put(guild, executor.submit(() -> {
+                                concurrencyLimit.acquire();
+                                try {
+                                    return fetchGuildMember(http, guild, userId, botToken);
+                                } finally {
+                                    concurrencyLimit.release();
                                 }
+                            }));
+                        }
+                        for (String guild : guildsToQuery) {
+                            try {
+                                collectMappedRoles(memberFutures.get(guild).get(), mappedRoles.get(guild), groups);
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                                log.debug("Interrupted while fetching guild member data for guild: " + guild, e);
+                            } catch (ExecutionException e) {
+                                log.debug("Could not obtain guild member data from discord for guild: " + guild, e.getCause());
                             }
                         }
-                    } catch (Exception e) {
-                        log.debug("Could not obtain guild member data from discord for guild: " + guild, e);
                     }
                 }
             }
@@ -190,6 +225,102 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
         return extractIdentityFromProfile(null, profile);
     }
 
+    private static JsonNode fetchProfile(SimpleHttp http, String accessToken) {
+        try {
+            return http.doGet(PROFILE_URL)
+                    .header("Authorization", "Bearer " + accessToken)
+                    .asJson();
+        } catch (Exception e) {
+            throw new IdentityBrokerException("Could not obtain user profile from discord.", e);
+        }
+    }
+
+    private static JsonNode fetchGuildMember(SimpleHttp http, String guildId, String userId, String botToken) {
+        String url = String.format(GUILD_MEMBER_URL, guildId, userId);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try (SimpleHttpResponse response = http.doGet(url)
+                    .header("Authorization", "Bot " + botToken)
+                    .acceptJson()
+                    .asResponse()) {
+                int status = response.getStatus();
+                if (status == 200) {
+                    return response.asJson();
+                }
+                if (status == 404) {
+                    return null;
+                }
+                if (status == 429) {
+                    long retryAfterMs = parseRetryAfterMs(response);
+                    log.warnf("Discord rate limited (429) on guild %s (attempt %d, retryAfter=%dms)",
+                            guildId, attempt + 1, retryAfterMs);
+                    if (attempt == 0 && retryAfterMs >= 0 && retryAfterMs <= MAX_RATE_LIMIT_RETRY_MS) {
+                        if (retryAfterMs > 0) {
+                            Thread.sleep(retryAfterMs);
+                        }
+                        continue;
+                    }
+                    return null;
+                }
+                log.warnf("Unexpected status %d from Discord while fetching member for guild %s", status, guildId);
+                return null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (Exception e) {
+                log.debug("Could not obtain guild member data from discord for guild: " + guildId, e);
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static long parseRetryAfterMs(SimpleHttpResponse response) {
+        try {
+            String header = response.getFirstHeader("Retry-After");
+            if (header != null && !header.isBlank()) {
+                return (long) Math.ceil(Double.parseDouble(header.trim()) * 1000.0);
+            }
+            JsonNode body = response.asJson();
+            if (body != null && body.has("retry_after")) {
+                return (long) Math.ceil(body.get("retry_after").asDouble() * 1000.0);
+            }
+        } catch (Exception ignored) {
+            // Fall through to default
+        }
+        return -1L;
+    }
+
+    private static void collectMappedRoles(JsonNode guildMember, Map<String, String> guildRoleMap, ArrayNode groups) {
+        if (guildMember == null || !guildMember.has("joined_at") || guildRoleMap == null) {
+            return;
+        }
+        JsonNode rolesNode = guildMember.get("roles");
+        if (rolesNode != null && rolesNode.isArray()) {
+            for (JsonNode role : rolesNode) {
+                String roleString = role.asText();
+                String groupName = guildRoleMap.get(roleString);
+                if (groupName != null) {
+                    groups.add(groupName);
+                }
+            }
+        }
+    }
+
+    private static <T> T getUnwrapped(Future<T> future) {
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IdentityBrokerException("Interrupted while communicating with discord.", e);
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            throw new IdentityBrokerException("Failed to communicate with discord.", cause);
+        }
+    }
+
     protected boolean isAllowedGuild(String accessToken) {
         Set<String> allowedGuilds = getConfig().getAllowedGuildsAsSet();
         return fetchGuilds(session, "Bearer " + accessToken).stream()
@@ -198,11 +329,15 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     }
 
     protected static List<JsonNode> fetchGuilds(KeycloakSession session, String authorization) {
+        return fetchGuilds(SimpleHttp.create(session), authorization);
+    }
+
+    private static List<JsonNode> fetchGuilds(SimpleHttp http, String authorization) {
         List<JsonNode> guilds = new ArrayList<>();
         String after = "0";
         try {
             while (true) {
-                JsonNode page = SimpleHttp.create(session).doGet(GROUP_URL)
+                JsonNode page = http.doGet(GROUP_URL)
                         .header("Authorization", authorization)
                         .param("limit", String.valueOf(GUILDS_PAGE_SIZE))
                         .param("after", after)

@@ -211,11 +211,17 @@ public class ClaimToGroupMapper extends AbstractClaimMapper {
     }
 
     private Set<GroupModel> getNewGroups(RealmModel realm, Set<String> newGroupsNames, boolean createGroups) {
+        if (newGroupsNames.isEmpty()) {
+            return Collections.emptySet();
+        }
+
+        Map<String, GroupModel> existingGroupsByName = realm.getGroupsStream()
+                .collect(Collectors.toMap(GroupModel::getName, g -> g, (first, second) -> first));
 
         Set<GroupModel> groups = new HashSet<>();
 
         for (String groupName : newGroupsNames) {
-            GroupModel group = getGroupByName(realm, groupName);
+            GroupModel group = existingGroupsByName.get(groupName);
 
             // create group if not found
             if (group == null && createGroups) {
@@ -224,6 +230,7 @@ public class ClaimToGroupMapper extends AbstractClaimMapper {
                         groupName);
 
                 group = realm.createGroup(groupName);
+                existingGroupsByName.put(groupName, group);
             }
 
             if (group != null)
@@ -231,15 +238,6 @@ public class ClaimToGroupMapper extends AbstractClaimMapper {
         }
 
         return groups;
-    }
-
-    private static GroupModel getGroupByName(RealmModel realm, String name) {
-
-        Optional<GroupModel> group = realm.getGroupsStream()
-                .filter(g -> g.getName().equals(name))
-                .findFirst();
-
-        return group.orElse(null);
     }
 
     private static Set<GroupModel> getGroupsToBeRemoved(Set<GroupModel> currentGroups, Set<GroupModel> newGroups) {

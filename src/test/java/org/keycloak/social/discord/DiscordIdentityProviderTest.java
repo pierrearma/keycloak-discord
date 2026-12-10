@@ -11,6 +11,7 @@ import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
 import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.http.simple.SimpleHttpRequest;
+import org.keycloak.http.simple.SimpleHttpResponse;
 import org.keycloak.models.KeycloakSession;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -21,6 +22,7 @@ import org.mockito.quality.Strictness;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -213,12 +215,6 @@ class DiscordIdentityProviderTest {
                   "roles": ["222", "999"]
                 }
                 """);
-        JsonNode unknownMemberInGuild2 = mapper.readTree("""
-                {
-                  "message": "Unknown Member",
-                  "code": 10007
-                }
-                """);
 
         HashMap<String, String> guild1Roles = new HashMap<>();
         guild1Roles.put("222", "Admin");
@@ -235,6 +231,8 @@ class DiscordIdentityProviderTest {
         SimpleHttpRequest profileReq = mock(SimpleHttpRequest.class);
         SimpleHttpRequest guild1Req = mock(SimpleHttpRequest.class);
         SimpleHttpRequest guild2Req = mock(SimpleHttpRequest.class);
+        SimpleHttpResponse guild1Resp = mock(SimpleHttpResponse.class);
+        SimpleHttpResponse guild2Resp = mock(SimpleHttpResponse.class);
 
         when(simpleHttpInstance.doGet(DiscordIdentityProvider.PROFILE_URL)).thenReturn(profileReq);
         when(profileReq.header("Authorization", "Bearer access-token")).thenReturn(profileReq);
@@ -243,12 +241,17 @@ class DiscordIdentityProviderTest {
         when(simpleHttpInstance.doGet("https://discord.com/api/v10/guilds/111/members/80351110224678912"))
                 .thenReturn(guild1Req);
         when(guild1Req.header("Authorization", "Bot secret-bot-token")).thenReturn(guild1Req);
-        when(guild1Req.asJson()).thenReturn(memberInGuild1);
+        when(guild1Req.acceptJson()).thenReturn(guild1Req);
+        when(guild1Req.asResponse()).thenReturn(guild1Resp);
+        when(guild1Resp.getStatus()).thenReturn(200);
+        when(guild1Resp.asJson()).thenReturn(memberInGuild1);
 
         when(simpleHttpInstance.doGet("https://discord.com/api/v10/guilds/444/members/80351110224678912"))
                 .thenReturn(guild2Req);
         when(guild2Req.header("Authorization", "Bot secret-bot-token")).thenReturn(guild2Req);
-        when(guild2Req.asJson()).thenReturn(unknownMemberInGuild2);
+        when(guild2Req.acceptJson()).thenReturn(guild2Req);
+        when(guild2Req.asResponse()).thenReturn(guild2Resp);
+        when(guild2Resp.getStatus()).thenReturn(404);
 
         try (MockedStatic<SimpleHttp> simpleHttp = mockStatic(SimpleHttp.class)) {
             simpleHttp.when(() -> SimpleHttp.create(session)).thenReturn(simpleHttpInstance);
@@ -260,6 +263,140 @@ class DiscordIdentityProviderTest {
             assertNotNull(groups);
             assertEquals(1, groups.size());
             assertEquals("Admin", groups.get(0).asText());
+        }
+    }
+
+    @Test
+    void testDoGetFederatedIdentity_FiltersBotCallsUsingAllowedGuilds() throws Exception {
+        JsonNode profile = mapper.readTree("""
+                {
+                  "id": "80351110224678912",
+                  "username": "nelly",
+                  "email": "nelly@discord.com",
+                  "verified": true
+                }
+                """);
+        JsonNode userGuilds = mapper.readTree("""
+                [
+                  { "id": "111", "name": "Guild 1" }
+                ]
+                """);
+        JsonNode memberInGuild1 = mapper.readTree("""
+                {
+                  "joined_at": "2024-01-01T00:00:00.000000+00:00",
+                  "roles": ["222"]
+                }
+                """);
+
+        HashMap<String, String> guild1Roles = new HashMap<>();
+        guild1Roles.put("222", "Admin");
+        HashMap<String, String> guild2Roles = new HashMap<>();
+        guild2Roles.put("555", "VIP");
+
+        when(config.hasAllowedGuilds()).thenReturn(true);
+        when(config.getAllowedGuildsAsSet()).thenReturn(Set.of("111", "444"));
+        when(config.hasMappedRoles()).thenReturn(true);
+        when(config.hasBotToken()).thenReturn(true);
+        when(config.getBotToken()).thenReturn("secret-bot-token");
+        when(config.getMappedRolesAsMap()).thenReturn(Map.of("111", guild1Roles, "444", guild2Roles));
+
+        SimpleHttp simpleHttpInstance = mock(SimpleHttp.class);
+        SimpleHttpRequest profileReq = mock(SimpleHttpRequest.class);
+        SimpleHttpRequest guildsReq = mock(SimpleHttpRequest.class);
+        SimpleHttpRequest guild1Req = mock(SimpleHttpRequest.class);
+        SimpleHttpResponse guild1Resp = mock(SimpleHttpResponse.class);
+
+        when(simpleHttpInstance.doGet(DiscordIdentityProvider.PROFILE_URL)).thenReturn(profileReq);
+        when(profileReq.header("Authorization", "Bearer access-token")).thenReturn(profileReq);
+        when(profileReq.asJson()).thenReturn(profile);
+
+        when(simpleHttpInstance.doGet(DiscordIdentityProvider.GROUP_URL)).thenReturn(guildsReq);
+        when(guildsReq.header("Authorization", "Bearer access-token")).thenReturn(guildsReq);
+        when(guildsReq.param(anyString(), anyString())).thenReturn(guildsReq);
+        when(guildsReq.asJson()).thenReturn(userGuilds);
+
+        when(simpleHttpInstance.doGet("https://discord.com/api/v10/guilds/111/members/80351110224678912"))
+                .thenReturn(guild1Req);
+        when(guild1Req.header("Authorization", "Bot secret-bot-token")).thenReturn(guild1Req);
+        when(guild1Req.acceptJson()).thenReturn(guild1Req);
+        when(guild1Req.asResponse()).thenReturn(guild1Resp);
+        when(guild1Resp.getStatus()).thenReturn(200);
+        when(guild1Resp.asJson()).thenReturn(memberInGuild1);
+
+        try (MockedStatic<SimpleHttp> simpleHttp = mockStatic(SimpleHttp.class)) {
+            simpleHttp.when(() -> SimpleHttp.create(session)).thenReturn(simpleHttpInstance);
+
+            BrokeredIdentityContext user = provider.doGetFederatedIdentity("access-token");
+            JsonNode storedProfile = (JsonNode) user.getContextData().get(OIDCIdentityProvider.USER_INFO);
+            JsonNode groups = storedProfile.get("discord-groups");
+
+            assertNotNull(groups);
+            assertEquals(1, groups.size());
+            assertEquals("Admin", groups.get(0).asText());
+            verify(simpleHttpInstance, never())
+                    .doGet("https://discord.com/api/v10/guilds/444/members/80351110224678912");
+        }
+    }
+
+    @Test
+    void testDoGetFederatedIdentity_RetriesOnceOnRateLimit429() throws Exception {
+        JsonNode profile = mapper.readTree("""
+                {
+                  "id": "80351110224678912",
+                  "username": "nelly",
+                  "email": "nelly@discord.com",
+                  "verified": true
+                }
+                """);
+        JsonNode memberInGuild1 = mapper.readTree("""
+                {
+                  "joined_at": "2024-01-01T00:00:00.000000+00:00",
+                  "roles": ["222"]
+                }
+                """);
+
+        HashMap<String, String> guild1Roles = new HashMap<>();
+        guild1Roles.put("222", "Admin");
+
+        when(config.hasAllowedGuilds()).thenReturn(false);
+        when(config.hasMappedRoles()).thenReturn(true);
+        when(config.hasBotToken()).thenReturn(true);
+        when(config.getBotToken()).thenReturn("secret-bot-token");
+        when(config.getMappedRolesAsMap()).thenReturn(Map.of("111", guild1Roles));
+
+        SimpleHttp simpleHttpInstance = mock(SimpleHttp.class);
+        SimpleHttpRequest profileReq = mock(SimpleHttpRequest.class);
+        SimpleHttpRequest guild1Req = mock(SimpleHttpRequest.class);
+        SimpleHttpResponse rateLimitedResp = mock(SimpleHttpResponse.class);
+        SimpleHttpResponse okResp = mock(SimpleHttpResponse.class);
+
+        when(simpleHttpInstance.doGet(DiscordIdentityProvider.PROFILE_URL)).thenReturn(profileReq);
+        when(profileReq.header("Authorization", "Bearer access-token")).thenReturn(profileReq);
+        when(profileReq.asJson()).thenReturn(profile);
+
+        when(simpleHttpInstance.doGet("https://discord.com/api/v10/guilds/111/members/80351110224678912"))
+                .thenReturn(guild1Req);
+        when(guild1Req.header("Authorization", "Bot secret-bot-token")).thenReturn(guild1Req);
+        when(guild1Req.acceptJson()).thenReturn(guild1Req);
+        when(guild1Req.asResponse()).thenReturn(rateLimitedResp, okResp);
+
+        when(rateLimitedResp.getStatus()).thenReturn(429);
+        when(rateLimitedResp.getFirstHeader("Retry-After")).thenReturn("0");
+
+        when(okResp.getStatus()).thenReturn(200);
+        when(okResp.asJson()).thenReturn(memberInGuild1);
+
+        try (MockedStatic<SimpleHttp> simpleHttp = mockStatic(SimpleHttp.class)) {
+            simpleHttp.when(() -> SimpleHttp.create(session)).thenReturn(simpleHttpInstance);
+
+            BrokeredIdentityContext user = provider.doGetFederatedIdentity("access-token");
+            JsonNode storedProfile = (JsonNode) user.getContextData().get(OIDCIdentityProvider.USER_INFO);
+            JsonNode groups = storedProfile.get("discord-groups");
+
+            assertNotNull(groups);
+            assertEquals(1, groups.size());
+            assertEquals("Admin", groups.get(0).asText());
+            verify(guild1Req, times(2)).asResponse();
         }
     }
 }
