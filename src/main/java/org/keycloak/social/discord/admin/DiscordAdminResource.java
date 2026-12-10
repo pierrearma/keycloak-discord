@@ -80,7 +80,6 @@ public class DiscordAdminResource {
         }
 
         IdentityProviderModel model = findDiscordProvider(alias);
-        DiscordIdentityProviderConfig config = new DiscordIdentityProviderConfig(model);
 
         if (request.allowedGuilds != null) {
             Set<String> cleanedGuilds = new LinkedHashSet<>();
@@ -95,7 +94,7 @@ public class DiscordAdminResource {
             if (cleanedGuilds.isEmpty()) {
                 model.getConfig().remove("allowedGuilds");
             } else {
-                config.setAllowedGuilds(String.join(",", cleanedGuilds));
+                model.getConfig().put("allowedGuilds", String.join(",", cleanedGuilds));
             }
         }
 
@@ -122,7 +121,7 @@ public class DiscordAdminResource {
                 List<String> serialized = deduplicated.values().stream()
                         .map(m -> m.guildId + ":" + m.roleId + ":" + m.groupName)
                         .toList();
-                config.setMappedRoles(String.join(",", serialized));
+                model.getConfig().put("mappedRoles", String.join(",", serialized));
             }
         }
 

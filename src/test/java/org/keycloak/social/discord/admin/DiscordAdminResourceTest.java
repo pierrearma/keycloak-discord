@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.NotFoundException;
+import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.ext.RuntimeDelegate;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +62,31 @@ class DiscordAdminResourceTest {
     private DiscordAdminResource resource;
     private IdentityProviderModel discordModel;
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @BeforeAll
+    static void initJaxRsRuntimeDelegate() {
+        RuntimeDelegate delegate = mock(RuntimeDelegate.class);
+        when(delegate.createResponseBuilder()).thenAnswer(invocation -> {
+            Response.ResponseBuilder builder = mock(Response.ResponseBuilder.class);
+            Response response = mock(Response.class);
+            int[] statusHolder = { 200 };
+            when(builder.status(anyInt())).thenAnswer(inv -> {
+                statusHolder[0] = inv.getArgument(0);
+                return builder;
+            });
+            when(builder.status(anyInt(), any())).thenAnswer(inv -> {
+                statusHolder[0] = inv.getArgument(0);
+                return builder;
+            });
+            when(builder.entity(any())).thenReturn(builder);
+            when(builder.type(anyString())).thenReturn(builder);
+            when(builder.build()).thenReturn(response);
+            when(response.getStatus()).thenAnswer(inv -> statusHolder[0]);
+            when(response.getStatusInfo()).thenAnswer(inv -> Response.Status.fromStatusCode(statusHolder[0]));
+            return builder;
+        });
+        RuntimeDelegate.setInstance(delegate);
+    }
 
     @BeforeEach
     void setUp() {
