@@ -78,6 +78,16 @@ class DiscordAdminResourceTest {
                 statusHolder[0] = inv.getArgument(0);
                 return builder;
             });
+            when(builder.status(any(Response.StatusType.class))).thenAnswer(inv -> {
+                Response.StatusType st = inv.getArgument(0);
+                statusHolder[0] = st.getStatusCode();
+                return builder;
+            });
+            when(builder.status(any(Response.Status.class))).thenAnswer(inv -> {
+                Response.Status st = inv.getArgument(0);
+                statusHolder[0] = st.getStatusCode();
+                return builder;
+            });
             when(builder.entity(any())).thenReturn(builder);
             when(builder.type(anyString())).thenReturn(builder);
             when(builder.build()).thenReturn(response);
