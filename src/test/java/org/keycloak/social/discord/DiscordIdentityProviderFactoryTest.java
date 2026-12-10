@@ -33,7 +33,7 @@ class DiscordIdentityProviderFactoryTest {
         assertEquals(ProviderConfigProperty.STRING_TYPE, byName.get("allowedGuilds").getType());
 
         assertTrue(byName.containsKey("mappedRoles"));
-        assertEquals(ProviderConfigProperty.TEXT_TYPE, byName.get("mappedRoles").getType());
+        assertEquals(ProviderConfigProperty.STRING_TYPE, byName.get("mappedRoles").getType());
 
         assertTrue(byName.containsKey("promptNone"));
         assertEquals(ProviderConfigProperty.BOOLEAN_TYPE, byName.get("promptNone").getType());

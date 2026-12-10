@@ -1,0 +1,462 @@
+/* Discord Admin Configurator - Embedded in Keycloak 26 Admin Console */
+#discord-admin-panel {
+  --da-bg: #ffffff;
+  --da-bg-elevated: #f5f5f5;
+  --da-bg-hover: #ebebeb;
+  --da-border: #d2d2d2;
+  --da-text: #151515;
+  --da-text-muted: #6a6e73;
+  --da-accent: #5865f2;
+  --da-accent-hover: #4752c4;
+  --da-success: #23a55a;
+  --da-danger: #da373c;
+  --da-warning: #f0b232;
+  --da-radius: 8px;
+
+  background: var(--da-bg);
+  border: 1px solid var(--da-border);
+  border-radius: var(--da-radius);
+  padding: 20px;
+  margin: 16px 0 24px 0;
+  color: var(--da-text);
+  font-family: inherit;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+html.pf-v5-theme-dark #discord-admin-panel,
+html.pf-v6-theme-dark #discord-admin-panel {
+  --da-bg: #1b1d21;
+  --da-bg-elevated: #26292e;
+  --da-bg-hover: #2f3339;
+  --da-border: #3c3f44;
+  --da-text: #f0f0f0;
+  --da-text-muted: #a3a8b0;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+}
+
+.da-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--da-border);
+}
+
+.da-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.da-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--da-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+
+.da-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.da-subtitle {
+  margin: 2px 0 0 0;
+  font-size: 12px;
+  color: var(--da-text-muted);
+}
+
+.da-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.da-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--da-border);
+  background: var(--da-bg-elevated);
+  color: var(--da-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+
+.da-btn:hover:not(:disabled) {
+  background: var(--da-bg-hover);
+}
+
+.da-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.da-btn-primary {
+  background: var(--da-accent);
+  border-color: var(--da-accent);
+  color: #ffffff;
+}
+
+.da-btn-primary:hover:not(:disabled) {
+  background: var(--da-accent-hover);
+  border-color: var(--da-accent-hover);
+}
+
+.da-btn-sm {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.da-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--da-text-muted);
+}
+
+.da-btn-ghost:hover:not(:disabled) {
+  color: var(--da-text);
+  background: var(--da-bg-elevated);
+}
+
+.da-section {
+  margin-bottom: 22px;
+}
+
+.da-section:last-child {
+  margin-bottom: 0;
+}
+
+.da-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0 10px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.da-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--da-bg-elevated);
+  color: var(--da-text-muted);
+  border: 1px solid var(--da-border);
+}
+
+.da-badge-accent {
+  background: rgba(88, 101, 242, 0.18);
+  color: #8b95ff;
+  border-color: rgba(88, 101, 242, 0.35);
+}
+
+.da-badge-warn {
+  background: rgba(240, 178, 50, 0.15);
+  color: var(--da-warning);
+  border-color: rgba(240, 178, 50, 0.35);
+}
+
+/* Guild cards grid */
+.da-guilds-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.da-guild-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--da-radius);
+  border: 1px solid var(--da-border);
+  background: var(--da-bg-elevated);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.da-guild-card:hover {
+  background: var(--da-bg-hover);
+}
+
+.da-guild-card.is-allowed {
+  border-color: var(--da-accent);
+  background: rgba(88, 101, 242, 0.08);
+}
+
+.da-guild-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.da-guild-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--da-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.da-guild-meta {
+  min-width: 0;
+}
+
+.da-guild-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.da-guild-id {
+  font-size: 11px;
+  color: var(--da-text-muted);
+  font-family: monospace;
+}
+
+/* Switch toggle */
+.da-switch {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.da-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.da-switch-slider {
+  position: absolute;
+  inset: 0;
+  background: #5c6068;
+  border-radius: 999px;
+  transition: background 0.2s;
+}
+
+.da-switch-slider::before {
+  content: "";
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+
+.da-switch input:checked + .da-switch-slider {
+  background: var(--da-success);
+}
+
+.da-switch input:checked + .da-switch-slider::before {
+  transform: translateX(16px);
+}
+
+/* Role mapping tabs */
+.da-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.da-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--da-border);
+  background: var(--da-bg-elevated);
+  color: var(--da-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.da-tab:hover {
+  background: var(--da-bg-hover);
+}
+
+.da-tab.is-active {
+  background: var(--da-accent);
+  border-color: var(--da-accent);
+  color: #fff;
+}
+
+.da-tab.is-active .da-badge {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-color: transparent;
+}
+
+.da-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.da-input {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--da-border);
+  background: var(--da-bg);
+  color: var(--da-text);
+  font-size: 13px;
+  min-width: 220px;
+}
+
+.da-input:focus {
+  outline: 2px solid var(--da-accent);
+  outline-offset: -1px;
+}
+
+.da-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--da-text-muted);
+  cursor: pointer;
+}
+
+.da-roles-list {
+  border: 1px solid var(--da-border);
+  border-radius: var(--da-radius);
+  max-height: 380px;
+  overflow-y: auto;
+  background: var(--da-bg-elevated);
+}
+
+.da-role-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--da-border);
+}
+
+.da-role-row:last-child {
+  border-bottom: none;
+}
+
+.da-role-row.is-mapped {
+  background: rgba(88, 101, 242, 0.08);
+}
+
+.da-role-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.da-role-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #99aab5;
+}
+
+.da-role-name {
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.da-role-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.da-group-select {
+  min-width: 230px;
+  max-width: 280px;
+}
+
+/* Status & Alerts */
+.da-alert {
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-bottom: 14px;
+  border: 1px solid var(--da-border);
+  background: var(--da-bg-elevated);
+}
+
+.da-alert-warn {
+  border-color: rgba(240, 178, 50, 0.5);
+  background: rgba(240, 178, 50, 0.12);
+}
+
+.da-alert-error {
+  border-color: rgba(218, 55, 60, 0.5);
+  background: rgba(218, 55, 60, 0.12);
+}
+
+.da-alert-success {
+  border-color: rgba(35, 165, 90, 0.5);
+  background: rgba(35, 165, 90, 0.12);
+}
+
+.da-empty {
+  padding: 20px;
+  text-align: center;
+  color: var(--da-text-muted);
+  font-size: 13px;
+}
+
+.da-create-group-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.da-raw-hidden {
+  display: none !important;
+}

@@ -62,12 +62,14 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     public static final String PROFILE_URL = "https://discord.com/api/users/@me";
     public static final String GROUP_URL = "https://discord.com/api/users/@me/guilds";
     public static final String GUILD_MEMBER_URL = "https://discord.com/api/v10/guilds/%s/members/%s";
+    public static final String GUILD_ROLES_URL = "https://discord.com/api/v10/guilds/%s/roles";
     private static final int GUILDS_PAGE_SIZE = 200;
     private static final int MAX_CONCURRENT_BOT_REQUESTS = 4;
     private static final long MAX_RATE_LIMIT_RETRY_MS = 2000L;
     public static final String DEFAULT_SCOPE = "identify email";
     public static final String GUILDS_SCOPE = "guilds";
     public static final String USER_PICTURE_URL = "https://cdn.discordapp.com/avatars/%s/%s.%s?size=256";
+    public static final String GUILD_ICON_URL = "https://cdn.discordapp.com/icons/%s/%s.%s?size=128";
     private static final Pattern IMAGE_HASH_PATTERN = Pattern.compile("^(a_)?[0-9a-f]{32}$");
     private static final Pattern DISCORD_ID_PATTERN = Pattern.compile("^\\d+$");
 
