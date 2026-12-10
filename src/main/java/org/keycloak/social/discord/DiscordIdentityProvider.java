@@ -118,10 +118,11 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
         ArrayNode groups = JsonNodeFactory.instance.arrayNode();
         if (getConfig().hasMappedRoles()) {
             Map<String, HashMap<String, String>> mappedRoles = getConfig().getMappedRolesAsMap();
+            String botToken = getConfig().getBotToken();
             for (String guild : mappedRoles.keySet()) {
                 JsonNode guildMember = null;
                 try {
-                    guildMember = SimpleHttp.doGet(String.format(GUILD_MEMBER_URL, guild), session).header("Authorization", "Bearer " + accessToken).asJson();
+                    guildMember = SimpleHttp.doGet(String.format("https://discord.com/api/v10/guilds/%s/members/%s", guild, profile.get("id").asText()), session).header("Authorization", "Bot " + botToken).asJson();
                     for (JsonNode role : guildMember.get("roles")) {
                         String roleString = role.textValue();
                         if (mappedRoles.get(guild).containsKey(roleString)) {
@@ -129,7 +130,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
                         }
                     }
                 } catch (Exception e) {
-                    log.debug("Could not obtain guild member data from discord.");
+                    log.debug("Could not obtain guild member data from discord for guild: " + guild, e);
                 }
             }
         }

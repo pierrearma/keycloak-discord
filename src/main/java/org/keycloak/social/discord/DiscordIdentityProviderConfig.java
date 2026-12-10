@@ -101,6 +101,14 @@ public class DiscordIdentityProviderConfig extends OAuth2IdentityProviderConfig 
         return Collections.emptyMap();
     }
 
+    public String getBotToken() {
+        return getConfig().get("botToken");
+    }
+
+    public void setBotToken(String botToken) {
+        getConfig().put("botToken", botToken);
+    }
+
     public void setPrompt(String prompt) {
         getConfig().put("prompt", prompt);
     }
