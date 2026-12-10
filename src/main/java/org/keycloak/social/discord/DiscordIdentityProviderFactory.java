@@ -25,6 +25,7 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.provider.ProviderConfigProperty;
 import org.keycloak.provider.ProviderConfigurationBuilder;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -52,7 +53,10 @@ public class DiscordIdentityProviderFactory extends AbstractIdentityProviderFact
 
     @Override
     public List<ProviderConfigProperty> getConfigProperties() {
-        return ProviderConfigurationBuilder.create()
+        List<ProviderConfigProperty> props = new ArrayList<>(super.getConfigProperties());
+        props.removeIf(p -> "acceptsPromptNoneForwardFromClient".equals(p.getName()));
+
+        props.addAll(ProviderConfigurationBuilder.create()
                 .property()
                 .name("allowedGuilds")
                 .type(ProviderConfigProperty.STRING_TYPE)
@@ -67,17 +71,21 @@ public class DiscordIdentityProviderFactory extends AbstractIdentityProviderFact
                 .add()
                 .property()
                 .name("promptNone")
-                .type("boolean")
+                .type(ProviderConfigProperty.BOOLEAN_TYPE)
                 .label("Skip Discord prompt")
                 .helpText("Should Discord skip the prompt for users that have already granted access to our application?")
+                .defaultValue(Boolean.FALSE)
                 .add()
                 .property()
                 .name("botToken")
                 .type(ProviderConfigProperty.PASSWORD)
+                .secret(true)
                 .label("Bot Token")
                 .helpText("Discord Bot Token")
                 .add()
-                .build();
+                .build());
+
+        return props;
     }
 
     @Override

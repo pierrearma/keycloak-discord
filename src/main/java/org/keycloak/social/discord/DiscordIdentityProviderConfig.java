@@ -43,12 +43,9 @@ public class DiscordIdentityProviderConfig extends OAuth2IdentityProviderConfig 
         return getConfig().get("allowedGuilds");
     }
 
-    public boolean setPromptNone() {
-        if(getConfig().containsKey("promptNone")) {
-            return true;
-        } else {
-            return false;
-        }
+    public boolean isPromptNone() {
+        String value = getConfig().get("promptNone");
+        return Boolean.parseBoolean(value);
     }
 
     public void setAllowedGuilds(String allowedGuilds) {
@@ -63,7 +60,10 @@ public class DiscordIdentityProviderConfig extends OAuth2IdentityProviderConfig 
     public Set<String> getAllowedGuildsAsSet() {
         if (hasAllowedGuilds()) {
             String guilds = getConfig().get("allowedGuilds");
-            return Arrays.stream(guilds.split(",")).map(x -> x.trim()).collect(Collectors.toSet());
+            return Arrays.stream(guilds.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .collect(Collectors.toSet());
         }
         return Collections.emptySet();
     }
@@ -103,6 +103,11 @@ public class DiscordIdentityProviderConfig extends OAuth2IdentityProviderConfig 
 
     public String getBotToken() {
         return getConfig().get("botToken");
+    }
+
+    public boolean hasBotToken() {
+        String token = getBotToken();
+        return token != null && !token.isBlank();
     }
 
     public void setBotToken(String botToken) {

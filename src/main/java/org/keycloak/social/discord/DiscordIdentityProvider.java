@@ -34,8 +34,10 @@ import org.keycloak.services.ErrorPageException;
 import org.keycloak.services.messages.Messages;
 
 import jakarta.ws.rs.core.Response;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -51,17 +53,17 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     public static final String TOKEN_URL = "https://discord.com/api/oauth2/token";
     public static final String PROFILE_URL = "https://discord.com/api/users/@me";
     public static final String GROUP_URL = "https://discord.com/api/users/@me/guilds";
-    public static final String GUILD_MEMBER_URL = "https://discord.com/api/users/@me/guilds/%s/member";
+    public static final String GUILD_MEMBER_URL = "https://discord.com/api/v10/guilds/%s/members/%s";
+    private static final int GUILDS_PAGE_SIZE = 200;
     public static final String DEFAULT_SCOPE = "identify email";
     public static final String GUILDS_SCOPE = "guilds";
-    public static final String ROLES_SCOPE = "guilds.members.read";
 
     public DiscordIdentityProvider(KeycloakSession session, DiscordIdentityProviderConfig config) {
         super(session, config);
         config.setAuthorizationUrl(AUTH_URL);
         config.setTokenUrl(TOKEN_URL);
         config.setUserInfoUrl(PROFILE_URL);
-        if (config.setPromptNone()) {
+        if (config.isPromptNone()) {
             config.setPrompt("none");
         }
     }
@@ -90,7 +92,16 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
         username = username + " (" + id + ")";
 
         user.setUsername(username);
-        user.setEmail(getJsonProperty(profile, "email"));
+
+        JsonNode emailNode = profile.get("email");
+        JsonNode verifiedNode = profile.get("verified");
+        if (emailNode != null && !emailNode.isNull()) {
+            if (verifiedNode == null || !verifiedNode.asBoolean()) {
+                throw new IdentityBrokerException("Discord account email is not verified");
+            }
+            user.setEmail(emailNode.asText());
+        }
+
         user.setIdp(this);
 
         AbstractJsonUserAttributeMapper.storeUserProfileForMapper(user, profile, getConfig().getAlias());
@@ -116,20 +127,32 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
 
         ArrayNode groups = JsonNodeFactory.instance.arrayNode();
         if (getConfig().hasMappedRoles()) {
-            Map<String, HashMap<String, String>> mappedRoles = getConfig().getMappedRolesAsMap();
-            String botToken = getConfig().getBotToken();
-            for (String guild : mappedRoles.keySet()) {
-                JsonNode guildMember = null;
-                try {
-                    guildMember = SimpleHttp.create(session).doGet(String.format("https://discord.com/api/v10/guilds/%s/members/%s", guild, profile.get("id").asText())).header("Authorization", "Bot " + botToken).asJson();
-                    for (JsonNode role : guildMember.get("roles")) {
-                        String roleString = role.textValue();
-                        if (mappedRoles.get(guild).containsKey(roleString)) {
-                            groups.add(mappedRoles.get(guild).get(roleString));
+            if (!getConfig().hasBotToken()) {
+                log.warn("Discord roles mapping is configured, but no botToken is set.");
+            } else {
+                Map<String, HashMap<String, String>> mappedRoles = getConfig().getMappedRolesAsMap();
+                String botToken = getConfig().getBotToken();
+                for (String guild : mappedRoles.keySet()) {
+                    try {
+                        JsonNode guildMember = SimpleHttp.create(session)
+                                .doGet(String.format(GUILD_MEMBER_URL, guild, profile.get("id").asText()))
+                                .header("Authorization", "Bot " + botToken)
+                                .asJson();
+                        if (guildMember == null || !guildMember.has("joined_at")) {
+                            continue;
                         }
+                        JsonNode rolesNode = guildMember.get("roles");
+                        if (rolesNode != null && rolesNode.isArray()) {
+                            for (JsonNode role : rolesNode) {
+                                String roleString = role.asText();
+                                if (mappedRoles.get(guild).containsKey(roleString)) {
+                                    groups.add(mappedRoles.get(guild).get(roleString));
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.debug("Could not obtain guild member data from discord for guild: " + guild, e);
                     }
-                } catch (Exception e) {
-                    log.debug("Could not obtain guild member data from discord for guild: " + guild, e);
                 }
             }
         }
@@ -141,17 +164,32 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     }
 
     protected boolean isAllowedGuild(String accessToken) {
+        Set<String> allowedGuilds = getConfig().getAllowedGuildsAsSet();
+        return fetchGuilds(session, "Bearer " + accessToken).stream()
+                .map(guild -> getJsonProperty(guild, "id"))
+                .anyMatch(allowedGuilds::contains);
+    }
+
+    protected static List<JsonNode> fetchGuilds(KeycloakSession session, String authorization) {
+        List<JsonNode> guilds = new ArrayList<>();
+        String after = "0";
         try {
-            JsonNode guilds = SimpleHttp.create(session).doGet(GROUP_URL).header("Authorization", "Bearer " + accessToken).asJson();
-            Set<String> allowedGuilds = getConfig().getAllowedGuildsAsSet();
-            for (JsonNode guild : guilds) {
-                String guildId = getJsonProperty(guild, "id");
-                if (allowedGuilds.contains(guildId)) {
-                    return true;
+            while (true) {
+                JsonNode page = SimpleHttp.create(session).doGet(GROUP_URL)
+                        .header("Authorization", authorization)
+                        .param("limit", String.valueOf(GUILDS_PAGE_SIZE))
+                        .param("after", after)
+                        .asJson();
+                if (page == null || !page.isArray()) {
+                    throw new IdentityBrokerException("Unexpected guild list response from discord: " + page);
                 }
+                page.forEach(guilds::add);
+                if (page.size() < GUILDS_PAGE_SIZE) {
+                    return guilds;
+                }
+                after = page.get(page.size() - 1).path("id").asText();
             }
-            return false;
-        } catch (Exception e) {
+        } catch (IOException e) {
             throw new IdentityBrokerException("Could not obtain guilds the current user is a member of from discord.", e);
         }
     }
@@ -161,9 +199,6 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
         String scopes = DEFAULT_SCOPE;
         if (getConfig().hasAllowedGuilds()) {
             scopes += " " + GUILDS_SCOPE;
-        }
-        if (getConfig().hasMappedRoles()) {
-            scopes += " " + ROLES_SCOPE;
         }
         return scopes;
     }
