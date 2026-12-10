@@ -65,9 +65,10 @@ public class DiscordIdentityProviderFactory extends AbstractIdentityProviderFact
                 .add()
                 .property()
                 .name("mappedRoles")
-                .type(ProviderConfigProperty.STRING_TYPE)
+                .type(ProviderConfigProperty.TEXT_TYPE)
                 .label("Discord Roles mapping")
-                .helpText("Map Discord roles to Keycloak groups. The expected format is '<guild_id>:<role_id>:<group_name>'. Use a comma as a separator for multiple mappings.")
+                .helpText("Map Discord roles to Keycloak groups. Format: '<guild_id>:<role_id>:<group_name>'. " +
+                        "Separate multiple mappings with newlines or commas. Lines starting with '#' are comments.")
                 .add()
                 .property()
                 .name("promptNone")

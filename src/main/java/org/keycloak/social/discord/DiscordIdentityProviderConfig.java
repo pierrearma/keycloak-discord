@@ -85,16 +85,29 @@ public class DiscordIdentityProviderConfig extends OAuth2IdentityProviderConfig 
         if (hasMappedRoles()) {
             String mappedRoles = getMappedRoles();
             Map<String, HashMap<String, String>> parsedRoles = new HashMap<>();
-            for (String rawRole : mappedRoles.split(",")) {
-                rawRole = rawRole.trim();
-                String fragments[] = rawRole.split(":");
-                if (fragments.length != 3) {
+            for (String line : mappedRoles.split("\\r?\\n")) {
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) {
                     continue;
                 }
-                if (!parsedRoles.containsKey(fragments[0])) {
-                    parsedRoles.put(fragments[0], new HashMap<>());
+                for (String rawRole : line.split(",")) {
+                    rawRole = rawRole.trim();
+                    if (rawRole.isEmpty()) {
+                        continue;
+                    }
+                    String[] fragments = rawRole.split(":", -1);
+                    if (fragments.length != 3) {
+                        continue;
+                    }
+                    String guildId = fragments[0].trim();
+                    String roleId = fragments[1].trim();
+                    String groupName = fragments[2].trim();
+                    if (guildId.isEmpty() || roleId.isEmpty() || groupName.isEmpty()) {
+                        continue;
+                    }
+                    parsedRoles.computeIfAbsent(guildId, k -> new HashMap<>())
+                            .put(roleId, groupName);
                 }
-                parsedRoles.get(fragments[0]).put(fragments[1], fragments[2]);
             }
             return parsedRoles;
         }

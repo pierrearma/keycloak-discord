@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * @author <a href="mailto:wadahiro@gmail.com">Hiroyuki Wada</a>
@@ -57,6 +58,9 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
     private static final int GUILDS_PAGE_SIZE = 200;
     public static final String DEFAULT_SCOPE = "identify email";
     public static final String GUILDS_SCOPE = "guilds";
+    public static final String USER_PICTURE_URL = "https://cdn.discordapp.com/avatars/%s/%s.%s?size=256";
+    private static final Pattern IMAGE_HASH_PATTERN = Pattern.compile("^(a_)?[0-9a-f]{32}$");
+    private static final Pattern DISCORD_ID_PATTERN = Pattern.compile("^\\d+$");
 
     public DiscordIdentityProvider(KeycloakSession session, DiscordIdentityProviderConfig config) {
         super(session, config);
@@ -102,11 +106,34 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
             user.setEmail(emailNode.asText());
         }
 
+        setUserPicture(user, profile);
         user.setIdp(this);
 
         AbstractJsonUserAttributeMapper.storeUserProfileForMapper(user, profile, getConfig().getAlias());
 
         return user;
+    }
+
+    private void setUserPicture(BrokeredIdentityContext user, JsonNode profile) {
+        String pictureUrl = cdnImageUrl(USER_PICTURE_URL, user.getId(), getJsonProperty(profile, "avatar"));
+        if (pictureUrl == null) {
+            return;
+        }
+
+        user.setUserAttribute("picture", pictureUrl);
+
+        if (profile instanceof ObjectNode objectNode) {
+            objectNode.put("picture", pictureUrl);
+        }
+    }
+
+    public static String cdnImageUrl(String urlFormat, String id, String hash) {
+        if (id == null || !DISCORD_ID_PATTERN.matcher(id).matches()
+                || hash == null || !IMAGE_HASH_PATTERN.matcher(hash).matches()) {
+            return null;
+        }
+        String extension = hash.startsWith("a_") ? "gif" : "png";
+        return String.format(urlFormat, id, hash, extension);
     }
 
     @Override
