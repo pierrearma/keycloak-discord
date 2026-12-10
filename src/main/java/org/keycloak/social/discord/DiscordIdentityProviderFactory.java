@@ -71,6 +71,12 @@ public class DiscordIdentityProviderFactory extends AbstractIdentityProviderFact
                 .label("Skip Discord prompt")
                 .helpText("Should Discord skip the prompt for users that have already granted access to our application?")
                 .add()
+                .property()
+                .name("botToken")
+                .type(ProviderConfigProperty.PASSWORD)
+                .label("Bot Token")
+                .helpText("Discord Bot Token")
+                .add()
                 .build();
     }
 
