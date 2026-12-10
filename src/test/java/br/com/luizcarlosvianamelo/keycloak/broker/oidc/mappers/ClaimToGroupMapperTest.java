@@ -51,7 +51,9 @@ class ClaimToGroupMapperTest {
                 }
                 """);
 
-        BrokeredIdentityContext context = new BrokeredIdentityContext("123", new IdentityProviderModel());
+        IdentityProviderModel idpModel = new IdentityProviderModel();
+        idpModel.setEnabled(true);
+        BrokeredIdentityContext context = new BrokeredIdentityContext("123", idpModel);
         context.getContextData().put(OIDCIdentityProvider.USER_INFO, profile);
 
         IdentityProviderMapperModel mapperModel = new IdentityProviderMapperModel();
