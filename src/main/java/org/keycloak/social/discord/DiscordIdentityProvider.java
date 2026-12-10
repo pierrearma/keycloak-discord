@@ -26,7 +26,7 @@ import org.keycloak.broker.oidc.AbstractOAuth2IdentityProvider;
 import org.keycloak.broker.oidc.mappers.AbstractJsonUserAttributeMapper;
 import org.keycloak.broker.provider.BrokeredIdentityContext;
 import org.keycloak.broker.provider.IdentityBrokerException;
-import org.keycloak.broker.provider.util.SimpleHttp;
+import org.keycloak.http.simple.SimpleHttp;
 import org.keycloak.broker.social.SocialIdentityProvider;
 import org.keycloak.events.EventBuilder;
 import org.keycloak.models.KeycloakSession;
@@ -103,7 +103,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
         log.debug("doGetFederatedIdentity()");
         JsonNode profile = null;
         try {
-            profile = SimpleHttp.doGet(PROFILE_URL, session).header("Authorization", "Bearer " + accessToken).asJson();
+            profile = SimpleHttp.create(session).doGet(PROFILE_URL).header("Authorization", "Bearer " + accessToken).asJson();
         } catch (Exception e) {
             throw new IdentityBrokerException("Could not obtain user profile from discord.", e);
         }
@@ -121,7 +121,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
             for (String guild : mappedRoles.keySet()) {
                 JsonNode guildMember = null;
                 try {
-                    guildMember = SimpleHttp.doGet(String.format("https://discord.com/api/v10/guilds/%s/members/%s", guild, profile.get("id").asText()), session).header("Authorization", "Bot " + botToken).asJson();
+                    guildMember = SimpleHttp.create(session).doGet(String.format("https://discord.com/api/v10/guilds/%s/members/%s", guild, profile.get("id").asText())).header("Authorization", "Bot " + botToken).asJson();
                     for (JsonNode role : guildMember.get("roles")) {
                         String roleString = role.textValue();
                         if (mappedRoles.get(guild).containsKey(roleString)) {
@@ -134,7 +134,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
             }
         }
         if (profile instanceof ObjectNode) {
-            ((ObjectNode) profile).put("discord-groups", groups);
+            ((ObjectNode) profile).set("discord-groups", groups);
         }
 
         return extractIdentityFromProfile(null, profile);
@@ -142,7 +142,7 @@ public class DiscordIdentityProvider extends AbstractOAuth2IdentityProvider<Disc
 
     protected boolean isAllowedGuild(String accessToken) {
         try {
-            JsonNode guilds = SimpleHttp.doGet(GROUP_URL, session).header("Authorization", "Bearer " + accessToken).asJson();
+            JsonNode guilds = SimpleHttp.create(session).doGet(GROUP_URL).header("Authorization", "Bearer " + accessToken).asJson();
             Set<String> allowedGuilds = getConfig().getAllowedGuildsAsSet();
             for (JsonNode guild : guilds) {
                 String guildId = getJsonProperty(guild, "id");
